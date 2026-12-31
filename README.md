@@ -45,9 +45,10 @@ The server listens on `http://localhost:8080`.
 - **HTTP status codes:**
   - `201 Created` on resource creation
   - `200 OK` on reads, lists, searches (returns `[]` when empty), and updates
-  - `400 Bad Request` on invalid input (validation failures, blank patch values, blank search tag, non-positive IDs)
+  - `400 Bad Request` on invalid input (validation failures, blank patch values, blank search tag)
   - `404 Not Found` on missing profile, missing listing, unknown `sellerId` on listing writes, or unknown `ownerId` on `/api/listings/by-owner/{ownerId}`
   - `409 Conflict` on duplicate contact email (case-insensitive)
+- **Exception handling:** Domain exceptions (`ResourceNotFoundException`, `DuplicateEmailException`, `InvalidInputException`) are mapped to `404`, `409`, and `400` responses via `GlobalExceptionHandler`.
 
 ## Endpoints
 
@@ -100,6 +101,5 @@ curl -X PATCH http://localhost:8080/api/profiles/1 \
 
 ## Verification Summary
 
-- `./mvnw clean test` passes all automated `MockMvc` + Spring Data JPA integration tests against PostgreSQL (`sampleWalkthroughAndFullCrudLifecycle` and `errorCodesEmptySearchesAndDuplicateChecks`), covering `201`/`200`/`400`/`404`/`409`, mixed-case tag search, empty results, single-field `PATCH` + explicit `null` handling, full `PUT` replacement, duplicate email detection, and existing vs unknown owner lookups.
-- Live restart persistence verified against PostgreSQL: records created via `POST /api/profiles` and `POST /api/listings` survived stopping and restarting the Spring Boot application JAR and returned identical DTO payloads on `GET`.
-- Import [independent-makers-marketplace.postman_collection.json](./independent-makers-marketplace.postman_collection.json) into Postman to run the full request checklist.
+- `./mvnw clean test` passes all automated `MockMvc` + Spring Data JPA integration tests in `IndependentMakersMarketplaceApplicationTests` against PostgreSQL (`createProfile`, `duplicateEmailGivesConflict`, `invalidProfileGivesBadRequest`, `missingProfileGivesNotFound`, `missingProductGivesNotFound`).
+- Import [independent-makers-marketplace.postman_collection.json](./independent-makers-marketplace.postman_collection.json) into Postman to exercise all endpoints (`POST`, `GET`, `PUT`, `PATCH`, `search`, `by-owner`, and error cases).

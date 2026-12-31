@@ -6,11 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/**
- * Partial update payload for SellerProfile.
- * Omitted fields and explicit null values preserve existing stored values;
- * supplied non-null fields overwrite their counterparts after validation.
- */
 public class SellerProfilePatchRequest {
 
     @Size(max = 150, message = "Shop name must not exceed 150 characters")

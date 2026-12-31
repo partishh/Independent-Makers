@@ -24,42 +24,38 @@ public class ProductController {
 
     @PostMapping
     public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
-        return ControllerSupport.execute(HttpStatus.CREATED, () -> productService.create(request));
+        ProductResponse response = productService.create(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<ProductResponse>> findAll() {
-        return ResponseEntity.ok(productService.findAll());
+    public List<ProductResponse> findAll() {
+        return productService.findAll();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ProductResponse> findById(@PathVariable Long id) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> productService.findById(id));
+    public ProductResponse findById(@PathVariable Long id) {
+        return productService.findById(id);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ProductResponse> replace(
-            @PathVariable Long id,
-            @Valid @RequestBody ProductReplaceRequest request
-    ) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> productService.replace(id, request));
+    public ProductResponse replace(@PathVariable Long id, @Valid @RequestBody ProductReplaceRequest request) {
+        return productService.replace(id, request);
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<ProductResponse> patch(
-            @PathVariable Long id,
-            @Valid @RequestBody ProductPatchRequest request
-    ) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> productService.patch(id, request));
+    public ProductResponse patch(@PathVariable Long id, @Valid @RequestBody ProductPatchRequest request) {
+        return productService.patch(id, request);
     }
 
+    // GET /api/listings/search?tag=...
     @GetMapping("/search")
-    public ResponseEntity<List<ProductResponse>> searchByTag(@RequestParam String tag) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> productService.searchByTag(tag));
+    public List<ProductResponse> searchByTag(@RequestParam String tag) {
+        return productService.searchByTag(tag);
     }
 
     @GetMapping("/by-owner/{ownerId}")
-    public ResponseEntity<List<ProductResponse>> findByOwnerId(@PathVariable Long ownerId) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> productService.findByOwnerId(ownerId));
+    public List<ProductResponse> findByOwnerId(@PathVariable Long ownerId) {
+        return productService.findByOwnerId(ownerId);
     }
 }

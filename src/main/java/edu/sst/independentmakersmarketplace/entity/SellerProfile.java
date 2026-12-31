@@ -6,9 +6,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Persisted storefront profile for an independent maker.
- */
 @Entity
 @Table(name = "seller_profiles")
 public class SellerProfile {

@@ -6,16 +6,18 @@ import edu.sst.independentmakersmarketplace.dto.SellerProfileReplaceRequest;
 import edu.sst.independentmakersmarketplace.dto.SellerProfileResponse;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
 import edu.sst.independentmakersmarketplace.exception.DuplicateEmailException;
+import edu.sst.independentmakersmarketplace.exception.InvalidInputException;
 import edu.sst.independentmakersmarketplace.exception.ResourceNotFoundException;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 @Service
-@Transactional
+@Transactional // needed because categories are loaded lazily
 public class SellerProfileService {
 
     private final SellerProfileRepository sellerProfileRepository;
@@ -25,95 +27,118 @@ public class SellerProfileService {
     }
 
     public SellerProfileResponse create(SellerProfileCreateRequest request) {
-        if (request == null) {
-            throw new edu.sst.independentmakersmarketplace.exception.InvalidInputException("Request body is required");
+        String email = request.getEmail().trim();
+        if (sellerProfileRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new DuplicateEmailException("Email already in use: " + email);
         }
-        String email = InputSupport.requireNonBlank(request.getEmail(), "email");
-        ensureEmailAvailable(email, null);
 
         SellerProfile profile = new SellerProfile();
-        profile.setShopName(InputSupport.requireNonBlank(request.getShopName(), "shopName"));
+        profile.setShopName(request.getShopName().trim());
         profile.setEmail(email);
-        profile.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
-        profile.setCategories(InputSupport.normalizeTags(request.getCategories()));
+        profile.setDescription(request.getDescription().trim());
+        profile.setCategories(cleanList(request.getCategories()));
 
-        return SellerProfileResponse.from(sellerProfileRepository.save(profile));
+        SellerProfile saved = sellerProfileRepository.save(profile);
+        return SellerProfileResponse.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<SellerProfileResponse> findAll() {
-        return sellerProfileRepository.findAll()
-                .stream()
-                .map(SellerProfileResponse::from)
-                .toList();
+        return toResponseList(sellerProfileRepository.findAll());
     }
 
-    @Transactional(readOnly = true)
     public SellerProfileResponse findById(Long id) {
-        InputSupport.requirePositiveId(id, "id");
-        SellerProfile profile = sellerProfileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + id));
-        return SellerProfileResponse.from(profile);
+        return SellerProfileResponse.from(getProfile(id));
     }
 
     public SellerProfileResponse replace(Long id, SellerProfileReplaceRequest request) {
-        InputSupport.requirePositiveId(id, "id");
-        if (request == null) {
-            throw new edu.sst.independentmakersmarketplace.exception.InvalidInputException("Request body is required");
-        }
-        SellerProfile profile = sellerProfileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + id));
+        SellerProfile profile = getProfile(id);
+        String email = request.getEmail().trim();
+        checkEmailNotTaken(email, id);
 
-        String email = InputSupport.requireNonBlank(request.getEmail(), "email");
-        ensureEmailAvailable(email, id);
-
-        profile.setShopName(InputSupport.requireNonBlank(request.getShopName(), "shopName"));
+        profile.setShopName(request.getShopName().trim());
         profile.setEmail(email);
-        profile.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
-        profile.setCategories(InputSupport.normalizeTags(request.getCategories()));
+        profile.setDescription(request.getDescription().trim());
+        profile.setCategories(cleanList(request.getCategories()));
 
-        return SellerProfileResponse.from(sellerProfileRepository.save(profile));
+        SellerProfile saved = sellerProfileRepository.save(profile);
+        return SellerProfileResponse.from(saved);
     }
 
     public SellerProfileResponse patch(Long id, SellerProfilePatchRequest request) {
-        InputSupport.requirePositiveId(id, "id");
-        if (request == null) {
-            throw new edu.sst.independentmakersmarketplace.exception.InvalidInputException("Request body is required");
-        }
-        SellerProfile profile = sellerProfileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + id));
+        SellerProfile profile = getProfile(id);
 
+        // only update the fields that were sent
+        if (request.getShopName() != null) {
+            profile.setShopName(checkNotBlank(request.getShopName(), "shopName"));
+        }
         if (request.getEmail() != null) {
-            String email = InputSupport.requireNonBlank(request.getEmail(), "email");
-            ensureEmailAvailable(email, id);
+            String email = checkNotBlank(request.getEmail(), "email");
+            checkEmailNotTaken(email, id);
             profile.setEmail(email);
         }
-        if (request.getShopName() != null) {
-            profile.setShopName(InputSupport.requireNonBlank(request.getShopName(), "shopName"));
-        }
         if (request.getDescription() != null) {
-            profile.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
+            profile.setDescription(checkNotBlank(request.getDescription(), "description"));
         }
         if (request.getCategories() != null) {
-            profile.setCategories(InputSupport.normalizeTags(request.getCategories()));
+            profile.setCategories(cleanList(request.getCategories()));
         }
 
-        return SellerProfileResponse.from(sellerProfileRepository.save(profile));
+        SellerProfile saved = sellerProfileRepository.save(profile);
+        return SellerProfileResponse.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<SellerProfileResponse> searchByTag(String tag) {
-        String normalizedTag = InputSupport.requireNonBlank(tag, "tag");
-        return sellerProfileRepository.findDistinctByTag(normalizedTag)
-                .stream()
-                .map(SellerProfileResponse::from)
-                .toList();
+        String cleanTag = checkNotBlank(tag, "tag");
+        return toResponseList(sellerProfileRepository.findDistinctByTag(cleanTag));
     }
 
-    private void ensureEmailAvailable(String email, Long ownId) {
+    private SellerProfile getProfile(Long id) {
+        return sellerProfileRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + id));
+    }
+
+    // a seller is allowed to keep their own email when updating
+    private void checkEmailNotTaken(String email, Long id) {
         Optional<SellerProfile> existing = sellerProfileRepository.findByEmailIgnoreCase(email);
-        if (existing.isPresent() && !existing.get().getId().equals(ownId)) {
-            throw new DuplicateEmailException("Contact email already in use: " + email);
+        if (existing.isPresent() && !existing.get().getId().equals(id)) {
+            throw new DuplicateEmailException("Email already in use: " + email);
         }
+    }
+
+    private List<SellerProfileResponse> toResponseList(List<SellerProfile> items) {
+        List<SellerProfileResponse> responses = new ArrayList<>();
+        for (SellerProfile item : items) {
+            responses.add(SellerProfileResponse.from(item));
+        }
+        return responses;
+    }
+
+    // used by patch, because the patch DTO allows fields to be missing
+    private String checkNotBlank(String value, String field) {
+        if (value.trim().isEmpty()) {
+            throw new InvalidInputException(field + " must not be blank");
+        }
+        return value.trim();
+    }
+
+    // trims the values and removes repeated ones (ignoring case)
+    private List<String> cleanList(List<String> values) {
+        List<String> result = new ArrayList<>();
+        if (values == null) {
+            return result;
+        }
+        for (String value : values) {
+            String trimmed = value.trim();
+            boolean alreadyAdded = false;
+            for (String added : result) {
+                if (added.equalsIgnoreCase(trimmed)) {
+                    alreadyAdded = true;
+                }
+            }
+            if (!alreadyAdded) {
+                result.add(trimmed);
+            }
+        }
+        return result;
     }
 }

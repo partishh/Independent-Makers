@@ -23,40 +23,34 @@ public class SellerProfileController {
     }
 
     @PostMapping
-    public ResponseEntity<SellerProfileResponse> create(
-            @Valid @RequestBody SellerProfileCreateRequest request
-    ) {
-        return ControllerSupport.execute(HttpStatus.CREATED, () -> sellerProfileService.create(request));
+    public ResponseEntity<SellerProfileResponse> create(@Valid @RequestBody SellerProfileCreateRequest request) {
+        SellerProfileResponse response = sellerProfileService.create(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<SellerProfileResponse>> findAll() {
-        return ResponseEntity.ok(sellerProfileService.findAll());
+    public List<SellerProfileResponse> findAll() {
+        return sellerProfileService.findAll();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<SellerProfileResponse> findById(@PathVariable Long id) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> sellerProfileService.findById(id));
+    public SellerProfileResponse findById(@PathVariable Long id) {
+        return sellerProfileService.findById(id);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<SellerProfileResponse> replace(
-            @PathVariable Long id,
-            @Valid @RequestBody SellerProfileReplaceRequest request
-    ) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> sellerProfileService.replace(id, request));
+    public SellerProfileResponse replace(@PathVariable Long id, @Valid @RequestBody SellerProfileReplaceRequest request) {
+        return sellerProfileService.replace(id, request);
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<SellerProfileResponse> patch(
-            @PathVariable Long id,
-            @Valid @RequestBody SellerProfilePatchRequest request
-    ) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> sellerProfileService.patch(id, request));
+    public SellerProfileResponse patch(@PathVariable Long id, @Valid @RequestBody SellerProfilePatchRequest request) {
+        return sellerProfileService.patch(id, request);
     }
 
+    // GET /api/profiles/search?tag=...
     @GetMapping("/search")
-    public ResponseEntity<List<SellerProfileResponse>> searchByTag(@RequestParam String tag) {
-        return ControllerSupport.execute(HttpStatus.OK, () -> sellerProfileService.searchByTag(tag));
+    public List<SellerProfileResponse> searchByTag(@RequestParam String tag) {
+        return sellerProfileService.searchByTag(tag);
     }
 }

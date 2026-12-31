@@ -6,9 +6,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Persisted catalog product listing belonging to a SellerProfile.
- */
 @Entity
 @Table(name = "products")
 public class Product {

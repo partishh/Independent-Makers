@@ -13,122 +13,128 @@ import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
-@Transactional
+@Transactional // needed because owner and tags are loaded lazily
 public class ProductService {
 
     private final ProductRepository productRepository;
     private final SellerProfileRepository sellerProfileRepository;
 
-    public ProductService(
-            ProductRepository productRepository,
-            SellerProfileRepository sellerProfileRepository
-    ) {
+    public ProductService(ProductRepository productRepository,
+                          SellerProfileRepository sellerProfileRepository) {
         this.productRepository = productRepository;
         this.sellerProfileRepository = sellerProfileRepository;
     }
 
     public ProductResponse create(ProductCreateRequest request) {
-        if (request == null) {
-            throw new InvalidInputException("Request body is required");
-        }
-        InputSupport.requirePositiveId(request.getSellerId(), "sellerId");
-        SellerProfile owner = requireOwner(request.getSellerId());
-
         Product product = new Product();
-        product.setName(InputSupport.requireNonBlank(request.getName(), "name"));
-        product.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
-        product.setTags(InputSupport.normalizeTags(request.getTags()));
-        product.setOwner(owner);
+        product.setName(request.getName().trim());
+        product.setDescription(request.getDescription().trim());
+        product.setTags(cleanList(request.getTags()));
+        product.setOwner(getSeller(request.getSellerId()));
 
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        return ProductResponse.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<ProductResponse> findAll() {
-        return productRepository.findAll()
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+        return toResponseList(productRepository.findAll());
     }
 
-    @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
-        InputSupport.requirePositiveId(id, "id");
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product listing not found: " + id));
-        return ProductResponse.from(product);
+        return ProductResponse.from(getProduct(id));
     }
 
     public ProductResponse replace(Long id, ProductReplaceRequest request) {
-        InputSupport.requirePositiveId(id, "id");
-        if (request == null) {
-            throw new InvalidInputException("Request body is required");
-        }
-        InputSupport.requirePositiveId(request.getSellerId(), "sellerId");
+        Product product = getProduct(id);
+        product.setName(request.getName().trim());
+        product.setDescription(request.getDescription().trim());
+        product.setTags(cleanList(request.getTags()));
+        product.setOwner(getSeller(request.getSellerId()));
 
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product listing not found: " + id));
-        SellerProfile owner = requireOwner(request.getSellerId());
-
-        product.setName(InputSupport.requireNonBlank(request.getName(), "name"));
-        product.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
-        product.setTags(InputSupport.normalizeTags(request.getTags()));
-        product.setOwner(owner);
-
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        return ProductResponse.from(saved);
     }
 
     public ProductResponse patch(Long id, ProductPatchRequest request) {
-        InputSupport.requirePositiveId(id, "id");
-        if (request == null) {
-            throw new InvalidInputException("Request body is required");
-        }
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product listing not found: " + id));
+        Product product = getProduct(id);
 
-        if (request.getSellerId() != null) {
-            InputSupport.requirePositiveId(request.getSellerId(), "sellerId");
-            product.setOwner(requireOwner(request.getSellerId()));
-        }
+        // only update the fields that were sent
         if (request.getName() != null) {
-            product.setName(InputSupport.requireNonBlank(request.getName(), "name"));
+            product.setName(checkNotBlank(request.getName(), "name"));
         }
         if (request.getDescription() != null) {
-            product.setDescription(InputSupport.requireNonBlank(request.getDescription(), "description"));
+            product.setDescription(checkNotBlank(request.getDescription(), "description"));
         }
         if (request.getTags() != null) {
-            product.setTags(InputSupport.normalizeTags(request.getTags()));
+            product.setTags(cleanList(request.getTags()));
+        }
+        if (request.getSellerId() != null) {
+            product.setOwner(getSeller(request.getSellerId()));
         }
 
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        return ProductResponse.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<ProductResponse> searchByTag(String tag) {
-        String normalizedTag = InputSupport.requireNonBlank(tag, "tag");
-        return productRepository.findDistinctByTag(normalizedTag)
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+        String cleanTag = checkNotBlank(tag, "tag");
+        return toResponseList(productRepository.findDistinctByTag(cleanTag));
     }
 
-    @Transactional(readOnly = true)
     public List<ProductResponse> findByOwnerId(Long ownerId) {
-        InputSupport.requirePositiveId(ownerId, "ownerId");
-        if (!sellerProfileRepository.existsById(ownerId)) {
-            throw new ResourceNotFoundException("Seller profile not found: " + ownerId);
-        }
-        return productRepository.findByOwner_Id(ownerId)
-                .stream()
-                .map(ProductResponse::from)
-                .toList();
+        // check the seller exists so we return 404 instead of an empty list
+        getSeller(ownerId);
+        return toResponseList(productRepository.findByOwner_Id(ownerId));
     }
 
-    private SellerProfile requireOwner(Long sellerId) {
-        return sellerProfileRepository.findById(sellerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + sellerId));
+    private Product getProduct(Long id) {
+        return productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + id));
+    }
+
+    private SellerProfile getSeller(Long id) {
+        return sellerProfileRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found: " + id));
+    }
+
+    private List<ProductResponse> toResponseList(List<Product> items) {
+        List<ProductResponse> responses = new ArrayList<>();
+        for (Product item : items) {
+            responses.add(ProductResponse.from(item));
+        }
+        return responses;
+    }
+
+    // used by patch, because the patch DTO allows fields to be missing
+    private String checkNotBlank(String value, String field) {
+        if (value.trim().isEmpty()) {
+            throw new InvalidInputException(field + " must not be blank");
+        }
+        return value.trim();
+    }
+
+    // trims the values and removes repeated ones (ignoring case)
+    private List<String> cleanList(List<String> values) {
+        List<String> result = new ArrayList<>();
+        if (values == null) {
+            return result;
+        }
+        for (String value : values) {
+            String trimmed = value.trim();
+            boolean alreadyAdded = false;
+            for (String added : result) {
+                if (added.equalsIgnoreCase(trimmed)) {
+                    alreadyAdded = true;
+                }
+            }
+            if (!alreadyAdded) {
+                result.add(trimmed);
+            }
+        }
+        return result;
     }
 }
